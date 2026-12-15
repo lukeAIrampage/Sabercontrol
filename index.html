@@ -1,0 +1,245 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#07080b">
+<title>Saber</title>
+<!-- v0.2 -->
+<style>
+  :root {
+    --bg: #07080b; --panel: #12141a; --line: #1f232c; --text: #e9ecf2; --dim: #7c8496;
+    --blade: #4da3ff; --ok: #3ddc84; --warn: #ffb547; --bad: #ff5d5d;
+  }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { margin: 0; background: var(--bg); color: var(--text);
+    font: 15px/1.35 -apple-system, BlinkMacSystemFont, "SF Pro Text", system-ui, sans-serif; }
+  body { padding: env(safe-area-inset-top) 16px calc(env(safe-area-inset-bottom) + 24px); max-width: 520px; margin: 0 auto; }
+  header { display: flex; align-items: center; justify-content: space-between; padding: 14px 0 10px; }
+  h1 { font-size: 20px; letter-spacing: .08em; text-transform: uppercase; margin: 0; }
+  .status { display: flex; align-items: center; gap: 8px; color: var(--dim); font-size: 13px; }
+  .dot { width: 9px; height: 9px; border-radius: 50%; background: var(--bad); box-shadow: 0 0 8px var(--bad); }
+  .dot.on { background: var(--ok); box-shadow: 0 0 8px var(--ok); }
+  button { font: inherit; color: var(--text); background: var(--panel); border: 1px solid var(--line);
+    border-radius: 14px; padding: 14px 10px; cursor: pointer; transition: transform .08s, background .2s; }
+  button:active { transform: scale(.96); background: #1a1d25; }
+  button:disabled { opacity: .35; }
+  .connect { width: 100%; padding: 16px; font-weight: 600; background: #16324f; border-color: #24507c; }
+  .connect.connected { background: var(--panel); border-color: var(--line); color: var(--dim); font-weight: 400; }
+
+  /* Blade */
+  .hero { display: grid; grid-template-columns: 70px 1fr; gap: 18px; align-items: center; margin: 22px 0 8px; }
+  .saber { position: relative; height: 300px; display: flex; flex-direction: column; align-items: center; }
+  .blade { width: 14px; flex: 1; border-radius: 8px 8px 2px 2px; background: #fff;
+    box-shadow: 0 0 10px var(--blade), 0 0 24px var(--blade), 0 0 48px var(--blade);
+    transform-origin: bottom; transform: scaleY(0); transition: transform .45s cubic-bezier(.2,.8,.2,1); }
+  .blade.on { transform: scaleY(1); }
+  .hilt { width: 22px; height: 70px; border-radius: 4px;
+    background: repeating-linear-gradient(180deg, #8a8f99 0 6px, #3a3e46 6px 10px); }
+  .power { width: 100%; height: 120px; border-radius: 24px; font-size: 22px; font-weight: 700; letter-spacing: .06em; }
+  .power.on { background: #1b2a3c; border-color: var(--blade); box-shadow: 0 0 24px #4da3ff33 inset; }
+  .sub { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 10px; }
+
+  section { margin-top: 26px; }
+  h2 { font-size: 12px; text-transform: uppercase; letter-spacing: .12em; color: var(--dim); margin: 0 0 10px 4px; font-weight: 600; }
+  .grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+  .grid button { padding: 18px 6px; font-weight: 600; }
+  .grid button small { display: block; font-weight: 400; color: var(--dim); font-size: 11px; margin-top: 3px; }
+  .row { display: grid; grid-template-columns: 52px 1fr 52px; gap: 10px; align-items: center; margin-bottom: 10px; }
+  .row .label { text-align: center; background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 14px 6px; }
+  .row .label small { display: block; color: var(--dim); font-size: 11px; }
+
+  /* Lab */
+  details { margin-top: 26px; background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 12px 14px; }
+  summary { color: var(--dim); font-size: 12px; text-transform: uppercase; letter-spacing: .12em; font-weight: 600; }
+  .raw { display: flex; gap: 8px; margin: 12px 0; }
+  .raw input { flex: 1; min-width: 0; font: 14px ui-monospace, Menlo, monospace; color: var(--text); background: var(--bg);
+    border: 1px solid var(--line); border-radius: 10px; padding: 10px; text-transform: uppercase; }
+  .raw button { padding: 10px 14px; }
+  .hint { color: var(--dim); font-size: 12px; margin: 0 0 8px; }
+  #log { font: 11px/1.45 ui-monospace, Menlo, monospace; color: var(--dim); max-height: 220px; overflow: auto; white-space: pre-wrap; margin: 0; }
+  #log .tx { color: #9cc8ff; } #log .rx { color: #9ff0c0; } #log .err { color: var(--bad); }
+  .nobt { background: #2a1d10; border: 1px solid #5a3a14; color: #ffd8a3; border-radius: 14px; padding: 14px; margin-top: 14px; font-size: 14px; display: none; }
+</style>
+</head>
+<body>
+
+<header>
+  <h1>Saber <small style="font-size:11px;color:var(--dim);letter-spacing:0">v0.2</small></h1>
+  <div class="status"><span class="dot" id="dot"></span><span id="statusText">rozłączony</span></div>
+</header>
+
+<button class="connect" id="connectBtn">Połącz z mieczem</button>
+<div class="nobt" id="noBt">Ta przeglądarka nie obsługuje Bluetooth. Na iPhonie otwórz ten adres w aplikacji <b>Bluefy</b>.</div>
+
+<div class="hero">
+  <div class="saber"><div class="blade" id="blade"></div><div class="hilt"></div></div>
+  <div>
+    <button class="power" id="powerBtn" disabled>ZAPAL</button>
+    <div class="sub">
+      <button data-cmd="010C" disabled>Następny kolor</button>
+      <button data-cmd="0114" disabled>Odśwież stan</button>
+    </div>
+  </div>
+</div>
+
+<section>
+  <h2>Walka</h2>
+  <div class="grid">
+    <button data-cmd="0104" disabled>Clash</button>
+    <button data-cmd="0103" disabled>Blaster</button>
+    <button data-cmd="0108" disabled>Force</button>
+    <button data-cmd="0105" disabled>Stab<small>/ swing?</small></button>
+    <button data-cmd="0107" disabled>Drag</button>
+    <button data-cmd="0106" disabled>Melt</button>
+  </div>
+</section>
+
+<section>
+  <h2>Ustawienia</h2>
+  <div class="row">
+    <button data-cmd="010D00" disabled>‹</button>
+    <div class="label">Preset / font<small>poprzedni · następny</small></div>
+    <button data-cmd="010D01" disabled>›</button>
+  </div>
+  <div class="row">
+    <button data-cmd="010E01" disabled>‹</button>
+    <div class="label">Styl ostrza<small>wstecz · naprzód</small></div>
+    <button data-cmd="010E00" disabled>›</button>
+  </div>
+  <div class="row">
+    <button data-cmd="010F05" disabled>−</button>
+    <div class="label">Głośność</div>
+    <button data-cmd="010F04" disabled>+</button>
+  </div>
+</section>
+
+<section>
+  <h2>Muzyka</h2>
+  <div class="grid" style="grid-template-columns: 1fr 1fr;">
+    <button data-cmd="010A01" disabled>Muzyka A<small>01 0A 01</small></button>
+    <button data-cmd="010A02" disabled>Muzyka B<small>01 0A 02</small></button>
+  </div>
+</section>
+
+<details open>
+  <summary>Laboratorium</summary>
+  <p class="hint">Wpisz grupę + komendę + wartość, np. <code>0109</code> albo <code>010A02</code>. Resztę ramki dodam sam.</p>
+  <div class="raw">
+    <input id="rawInput" placeholder="0109" autocomplete="off" autocapitalize="characters" spellcheck="false">
+    <button id="rawBtn" disabled>Wyślij</button>
+  </div>
+  <pre id="log"></pre>
+</details>
+
+<script>
+const uuid = (x) => `0000${x}-0000-1000-8000-00805f9b34fb`;
+const SERVICE = uuid('fff0'), NOTIFY = uuid('fff1'), WRITE = uuid('fff2');
+const errText = (e) => (e && (e.message || e.name)) || String(e);
+const $ = (id) => document.getElementById(id);
+let device, writeChar, bladeOn = false, queue = Promise.resolve();
+
+// Frame: 55 AA 06 [group] [cmd] [4 value bytes] AA
+function frame(hex) {
+  const body = hex.replace(/[^0-9a-f]/gi, '');
+  if (body.length < 4 || body.length > 12 || body.length % 2) throw new Error('Podaj 2–6 bajtów, np. 0109');
+  const bytes = body.match(/../g).map(b => parseInt(b, 16));
+  while (bytes.length < 6) bytes.push(0);
+  return new Uint8Array([0x55, 0xAA, 0x06, ...bytes, 0xAA]);
+}
+const toHex = (buf) => [...new Uint8Array(buf.buffer || buf)].map(b => b.toString(16).padStart(2, '0')).join(' ').toUpperCase();
+
+function log(msg, cls) {
+  const line = document.createElement('div');
+  if (cls) line.className = cls;
+  line.textContent = new Date().toLocaleTimeString('pl-PL') + '  ' + msg;
+  $('log').prepend(line);
+}
+
+function send(hex) {
+  if (!writeChar) return;
+  // one write at a time — the saber's own app never overlaps commands
+  queue = queue.then(async () => {
+    const data = frame(hex);
+    log('→ ' + toHex(data), 'tx');
+    try {
+      if (writeChar.writeValueWithResponse) await writeChar.writeValueWithResponse(data);
+      else await writeChar.writeValue(data);
+    }
+    catch (e) { log('błąd zapisu: ' + errText(e), 'err'); }
+  });
+  return queue;
+}
+
+function setBlade(on) {
+  bladeOn = on;
+  $('blade').classList.toggle('on', on);
+  $('powerBtn').classList.toggle('on', on);
+  $('powerBtn').textContent = on ? 'ZGAŚ' : 'ZAPAL';
+}
+
+function onNotify(e) {
+  const v = new Uint8Array(e.target.value.buffer);
+  // several frames can arrive in one notification
+  for (let i = 0; i + 3 < v.length; ) {
+    if (v[i] !== 0x55 || v[i + 1] !== 0xAA) { i++; continue; }
+    const len = v[i + 2], f = v.slice(i, i + len + 4);
+    i += len + 4;
+    if (f[3] === 0x99) continue;                       // plain "OK"
+    if (f[3] === 0x01 && f[4] === 0x12) setBlade(true);
+    if (f[3] === 0x01 && f[4] === 0x13) setBlade(false);
+    let note = '';
+    if (f[3] === 0x01 && f[4] === 0x12) note = '  (ostrze włączone)';
+    if (f[3] === 0x01 && f[4] === 0x13) note = '  (ostrze wyłączone)';
+    log('← ' + toHex(f) + note, 'rx');
+  }
+}
+
+function setConnected(on) {
+  $('dot').classList.toggle('on', on);
+  $('statusText').textContent = on ? (device?.name || 'połączony') : 'rozłączony';
+  $('connectBtn').textContent = on ? 'Rozłącz' : 'Połącz z mieczem';
+  $('connectBtn').classList.toggle('connected', on);
+  document.querySelectorAll('button[data-cmd], #powerBtn, #rawBtn').forEach(b => b.disabled = !on);
+  if (!on) { writeChar = null; setBlade(false); }
+}
+
+async function connect() {
+  if (device?.gatt?.connected) { device.gatt.disconnect(); return; }
+  try {
+    try {
+      device = await navigator.bluetooth.requestDevice({
+        filters: [{ services: [SERVICE] }], optionalServices: [SERVICE]
+      });
+    } catch (e) {
+      // some browsers reject filters; fall back to listing every device
+      if (e && e.name === 'NotFoundError') throw e;   // user cancelled / nothing found
+      log('filtr odrzucony (' + errText(e) + '), pokazuję wszystkie urządzenia');
+      device = await navigator.bluetooth.requestDevice({ acceptAllDevices: true, optionalServices: [SERVICE] });
+    }
+    device.addEventListener('gattserverdisconnected', () => { log('rozłączono', 'err'); setConnected(false); });
+    log('łączę z ' + device.name + '…');
+    const server = await device.gatt.connect();
+    const service = await server.getPrimaryService(SERVICE);
+    const notify = await service.getCharacteristic(NOTIFY);
+    writeChar = await service.getCharacteristic(WRITE);
+    await notify.startNotifications();
+    notify.addEventListener('characteristicvaluechanged', onNotify);
+    setConnected(true);
+    await send('0120');   // hello ("connected" sound)
+    await send('0114');   // ask for blade state
+  } catch (e) {
+    log('nie udało się połączyć: ' + errText(e), 'err');
+  }
+}
+
+$('connectBtn').onclick = connect;
+$('powerBtn').onclick = () => send(bladeOn ? '0111' : '010101');
+document.querySelectorAll('button[data-cmd]').forEach(b => b.onclick = () => send(b.dataset.cmd));
+$('rawBtn').onclick = () => { try { send($('rawInput').value); } catch (e) { log(e.message, 'err'); } };
+$('rawInput').addEventListener('keydown', e => { if (e.key === 'Enter') $('rawBtn').click(); });
+
+if (!navigator.bluetooth) { $('noBt').style.display = 'block'; $('connectBtn').disabled = true; }
+</script>
+</body>
+</html>
